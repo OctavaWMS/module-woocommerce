@@ -56,6 +56,15 @@ return [
     'Re-import the order to update OctavaWMS. Existing carrier labels are not changed.' =>
         'Импортирайте поръчката отново, за да обновите Изпрати.БГ. Съществуващите товарителници няма да бъдат променени.',
 
+    'Multiple shipments. Check the COD for each shipment in OctavaWMS before creating labels.' =>
+        'Има няколко пратки. Проверете наложения платеж на всяка в Изпрати.БГ преди издаване на товарителници.',
+    'COD cannot be verified. Check the shipment amount, payment status and currency before creating a label.' =>
+        'Наложеният платеж не може да бъде потвърден. Проверете сумата, статуса на плащане и валутата преди издаване на товарителница.',
+    'The carrier may collect %1$s instead of the override %2$s. Verify the shipment before creating a label.' =>
+        'Куриерът може да събере %1$s вместо зададената сума %2$s. Проверете пратката преди издаване на товарителница.',
+    'Check the existing label with the carrier. Re-importing cannot change it.' =>
+        'Проверете съществуващата товарителница при куриера. Повторният импорт не може да я промени.',
+
     // Checkout delivery method
     'Calculated carrier delivery rates from OctavaWMS.' =>
         'Изчислени тарифи за доставка от Изпрати.БГ.',

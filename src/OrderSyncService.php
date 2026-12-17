@@ -10,7 +10,7 @@ use WC_Order;
 /**
  * Auto-imports WooCommerce orders to OctavaWMS on create/update (when enabled in integration settings).
  *
- * Outbound imports are limited to once per order per transient window on the server so bursts of WooCommerce hooks
+ * Imports are throttled per order and COD revision so bursts of unchanged WooCommerce hooks
  * (and parallel PHP workers) do not overrun API rate limits. Filter {@code octavawms_order_import_throttle_seconds}
  * (seconds, default 30; {@code 0} disables cross-request throttle). Filter {@code octavawms_register_order_sync_hooks}
  * with {@code false} to unregister all Woo auto-sync hooks.
@@ -24,7 +24,7 @@ final class OrderSyncService
     /** Transient key: last outbound import attempt for one order across PHP requests (rate-limit friendly). */
     private const IMPORT_THROTTLE_TRANSIENT_PREFIX = 'octavawms_ord_import_';
 
-    /** @var array<int, true> Order IDs already imported this HTTP request (any hook). */
+    /** @var array<int, string|true> Last order revision scheduled here, or true inside the import worker. */
     private array $importedThisRequest = [];
 
     public function __construct(
@@ -34,7 +34,7 @@ final class OrderSyncService
 
     public function register(): void
     {
-        add_action(self::IMPORT_ORDER_ACTION, [$this, 'runQueuedImport'], 10, 1);
+        add_action(self::IMPORT_ORDER_ACTION, [$this, 'runQueuedImport'], 10, 2);
 
         if (! apply_filters('octavawms_register_order_sync_hooks', true)) {
             return;
@@ -51,16 +51,20 @@ final class OrderSyncService
      *
      * @param int|string $orderId
      */
-    public function runQueuedImport($orderId): void
+    public function runQueuedImport($orderId, bool $followUp = false): void
     {
         if (! is_numeric($orderId) || (int) $orderId <= 0) {
+            return;
+        }
+
+        if ($followUp && !Options::isOrderUpdateSyncEnabled()) {
             return;
         }
 
         $id = (int) $orderId;
         $this->importedThisRequest[$id] = true;
 
-        $this->doImport($id);
+        $this->doImport($id, $followUp);
     }
 
     /**
@@ -75,7 +79,7 @@ final class OrderSyncService
         }
         $id = $this->resolveOrderId($order_id, $order);
         if ($id > 0) {
-            $this->syncNewOrder($id);
+            $this->scheduleOrImport($id);
         }
     }
 
@@ -89,7 +93,7 @@ final class OrderSyncService
         }
         $id = $this->resolveOrderId($order_id, $order);
         if ($id > 0) {
-            $this->syncNewOrder($id);
+            $this->scheduleOrImport($id);
         }
     }
 
@@ -103,7 +107,7 @@ final class OrderSyncService
         }
         $id = $this->resolveOrderId($order_id, null);
         if ($id > 0) {
-            $this->syncOrderUpdate($id);
+            $this->scheduleOrImport($id);
         }
     }
 
@@ -118,7 +122,7 @@ final class OrderSyncService
         }
         $id = $this->resolveOrderId($order_id, $order);
         if ($id > 0) {
-            $this->syncOrderUpdate($id);
+            $this->scheduleOrImport($id);
         }
     }
 
@@ -141,39 +145,45 @@ final class OrderSyncService
         return 0;
     }
 
-    private function syncNewOrder(int $orderId): void
+    /** Debounce metadata saves while letting a changed COD balance or basket through. */
+    private function revision(int $orderId): string
     {
-        if (isset($this->importedThisRequest[$orderId])) {
-            return;
+        $order = function_exists('wc_get_order') ? wc_get_order($orderId) : null;
+        if (!$order instanceof WC_Order || $order->get_payment_method() !== 'cod') {
+            return '1';
         }
-        $this->importedThisRequest[$orderId] = true;
-        $this->scheduleOrImport($orderId);
-    }
-
-    private function syncOrderUpdate(int $orderId): void
-    {
-        if (isset($this->importedThisRequest[$orderId])) {
-            return;
+        $parts = [$order->get_total(), $order->get_currency(), method_exists($order, 'get_status') ? $order->get_status() : ''];
+        foreach ($order->get_items() as $id => $item) {
+            if (!$item instanceof \WC_Order_Item_Product) {
+                continue;
+            }
+            $parts[] = [$id, $item->get_product_id(), $item->get_variation_id(), $item->get_quantity(), $item->get_total()];
         }
 
-        $this->importedThisRequest[$orderId] = true;
-
-        $this->scheduleOrImport($orderId);
+        return hash('sha256', (string) json_encode($parts));
     }
 
     private function scheduleOrImport(int $orderId): void
     {
+        if (($this->importedThisRequest[$orderId] ?? null) === true) {
+            return;
+        }
         if (Options::getSourceId() <= 0 || Options::getApiKey() === '') {
             return;
         }
 
+        $revision = $this->revision($orderId);
+        if (($this->importedThisRequest[$orderId] ?? null) === $revision) {
+            return;
+        }
+        $this->importedThisRequest[$orderId] = $revision;
         $seconds = max(0, (int) apply_filters('octavawms_order_import_throttle_seconds', 30));
         if ($seconds > 0) {
             $throttleKey = self::IMPORT_THROTTLE_TRANSIENT_PREFIX . $orderId;
-            if (get_transient($throttleKey) !== false) {
+            if (get_transient($throttleKey) === $revision) {
                 return;
             }
-            set_transient($throttleKey, '1', $seconds);
+            set_transient($throttleKey, $revision, $seconds);
         }
 
         if (Options::isImportAsyncEnabled() && $this->enqueueImport($orderId)) {
@@ -189,6 +199,10 @@ final class OrderSyncService
 
         if (function_exists('as_enqueue_async_action')) {
             if ($this->hasRunningActionSchedulerImport($args)) {
+                // A running import may have already fetched the previous revision.
+                if ($this->importedThisRequest[$orderId] !== '1') {
+                    $this->scheduleCodFollowUp($orderId);
+                }
                 return true;
             }
 
@@ -280,7 +294,15 @@ final class OrderSyncService
         }
     }
 
-    private function doImport(int $orderId): void
+    /** WordPress coalesces identical pending events. A follow-up cannot schedule another one. */
+    private function scheduleCodFollowUp(int $orderId): void
+    {
+        if (function_exists('wp_schedule_single_event') && Options::isOrderUpdateSyncEnabled()) {
+            wp_schedule_single_event(time() + 30, self::IMPORT_ORDER_ACTION, [$orderId, true]);
+        }
+    }
+
+    private function doImport(int $orderId, bool $followUp = false): void
     {
         if (! function_exists('wc_get_order')) {
             return;
@@ -299,6 +321,9 @@ final class OrderSyncService
         $result = $this->apiClient->importOrder($extId, Options::getSourceId());
 
         if (! empty($result['duplicate'])) {
+            if (!$followUp && $order->get_payment_method() === 'cod') {
+                $this->scheduleCodFollowUp($orderId);
+            }
             PluginLog::log('notice', 'order_auto_sync', [
                 'order_id' => $orderId,
                 'ext_id' => $extId,

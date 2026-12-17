@@ -939,6 +939,9 @@
 
   function codMismatchWarningHtml(data) {
     const check = data && data.cod_check;
+    if (check && check.warning) {
+      return '<div class="octavawms-notice octavawms-notice--warning" role="alert">' + esc(check.warning) + '</div>';
+    }
     if (!check || check.available !== true || check.matches !== false) {
       return '';
     }
@@ -981,7 +984,8 @@
     const locked = currentPanelLabelState().indexOf('locked') === 0;
     const gen = root.querySelector('[data-octavawms-action="generate-label"]');
     if (gen instanceof HTMLButtonElement) {
-      gen.disabled = locked || loading || !bodies;
+      const check = lastOrderPanelPayload && lastOrderPanelPayload.cod_check;
+      gen.disabled = locked || loading || !bodies || !!(check && check.blocked);
     }
     const addBt = root.querySelector('[data-octavawms-action="place-add"]');
     if (addBt instanceof HTMLButtonElement) {

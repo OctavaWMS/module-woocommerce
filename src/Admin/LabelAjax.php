@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OctavaWMS\WooCommerce\Admin;
 
 use OctavaWMS\WooCommerce\Api\BackendApiClient;
+use OctavaWMS\WooCommerce\Api\CodCheck;
 use OctavaWMS\WooCommerce\Api\LabelService;
 use OctavaWMS\WooCommerce\Options;
 use OctavaWMS\WooCommerce\PluginLog;
@@ -160,7 +161,15 @@ class LabelAjax
             }
         }
 
-        $codCheckPayload = self::buildCodCheckPayload($order, is_array($first) ? $first : null);
+        $codCheckPayload = CodCheck::inspect($order, $shipments);
+        if ($codCheckPayload['available']) {
+            foreach (['expected', 'backend'] as $key) {
+                $codCheckPayload['formatted_' . $key] = self::formatMoneyForStatus(
+                    (float) $codCheckPayload[$key . '_amount'],
+                    $codCheckPayload['currency']
+                );
+            }
+        }
 
         wp_send_json_success([
             'has_order' => $backendOrder !== null,
@@ -177,85 +186,6 @@ class LabelAjax
             'cod' => $codPayload,
             'cod_check' => $codCheckPayload,
         ]);
-    }
-
-    /**
-     * @param array<string, mixed>|null $shipment
-     * @return array<string, mixed>
-     */
-    private static function buildCodCheckPayload(WC_Order $order, ?array $shipment): array
-    {
-        $isCodOrder = $order->get_payment_method() === 'cod';
-        if (! $isCodOrder && ! self::hasExplicitCodAmount($shipment)) {
-            return ['available' => false];
-        }
-
-        $backendAmount = self::extractEffectiveCodAmount($shipment);
-        if ($backendAmount === null) {
-            return ['available' => false];
-        }
-
-        $expectedAmount = $isCodOrder ? (float) $order->get_total() : 0.0;
-        $expectedAmount = round($expectedAmount, 2);
-        $backendAmount = round($backendAmount, 2);
-        $currency = (string) $order->get_currency();
-
-        return [
-            'available' => true,
-            'matches' => abs($expectedAmount - $backendAmount) < 0.005,
-            'expected_amount' => number_format($expectedAmount, 2, '.', ''),
-            'backend_amount' => number_format($backendAmount, 2, '.', ''),
-            'formatted_expected' => self::formatMoneyForStatus($expectedAmount, $currency),
-            'formatted_backend' => self::formatMoneyForStatus($backendAmount, $currency),
-            'currency' => $currency,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed>|null $shipment
-     */
-    private static function hasExplicitCodAmount(?array $shipment): bool
-    {
-        if ($shipment === null) {
-            return false;
-        }
-
-        foreach (['codOverrideAmount', 'cod_override_amount'] as $key) {
-            if (array_key_exists($key, $shipment) && $shipment[$key] !== null && is_numeric($shipment[$key])) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param array<string, mixed>|null $shipment
-     */
-    private static function extractEffectiveCodAmount(?array $shipment): ?float
-    {
-        if ($shipment === null) {
-            return null;
-        }
-
-        foreach (['codOverrideAmount', 'cod_override_amount'] as $key) {
-            if (array_key_exists($key, $shipment) && $shipment[$key] !== null && is_numeric($shipment[$key])) {
-                return (float) $shipment[$key];
-            }
-        }
-
-        $hasBackendAmount = false;
-        $amount = 0.0;
-        foreach (['payment', 'retailPrice', 'tax'] as $key) {
-            if (! array_key_exists($key, $shipment) || $shipment[$key] === null || ! is_numeric($shipment[$key])) {
-                continue;
-            }
-
-            $hasBackendAmount = true;
-            $amount += (float) $shipment[$key];
-        }
-
-        return $hasBackendAmount ? $amount : null;
     }
 
     private static function formatMoneyForStatus(float $amount, string $currency): string
@@ -513,6 +443,9 @@ class LabelAjax
             WooOrderExtId::lookupCandidates($order)
         );
 
+        if (!empty($result['cod_blocked'])) {
+            wp_send_json_error(['message' => $result['message']], 409);
+        }
         if ($result['status'] !== 'success') {
             $order->add_order_note(sprintf(
                 /* translators: %s: error message */

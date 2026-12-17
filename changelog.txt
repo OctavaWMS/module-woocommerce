@@ -1,5 +1,10 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-17 - version 1.6.7
+
+* Fixed - Verify cash on delivery amounts against WooCommerce before creating individual and bulk labels. Show a warning for conflicting amounts and locked shipments.
+* Fixed - Refresh edited COD orders during the sync throttle window and omit failed label creations from combined print batches.
+
 2026-11-14 - version 1.6.6
 
 * Added - Added a clear first-setup store registration choice with automatic delivery after consent; continuing without optional reporting remains available. Successful service connections also register the store automatically after the disclosed connection step.

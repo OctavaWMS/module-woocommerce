@@ -4,7 +4,7 @@ Tags: shipping, fulfillment, labels, pickup points, couriers
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.6.6
+Stable tag: 1.6.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -85,6 +85,11 @@ Yes. The extension supports both classic checkout and WooCommerce Cart and Check
 Use the support channel where you obtained the plugin: its WordPress.org support forum or the WooCommerce Marketplace support channel. General Изпрати.БГ documentation is available at https://izprati.bg/docs/.
 
 == Changelog ==
+
+= 1.6.7 - 2026-12-17 =
+* Check cash on delivery amounts before creating labels. If the shipment amount or override conflicts with the order, a warning explains what to check.
+* Sync changes to COD totals and items even when an order was just saved.
+* Exclude orders with failed label creation from the combined print batch.
 
 = 1.6.6 - 2026-11-14 =
 * Added a clear first-setup store registration choice with automatic delivery after consent; continuing without optional reporting remains available. Successful service connections also register the store automatically after the disclosed connection step.

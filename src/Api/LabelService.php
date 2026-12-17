@@ -40,7 +40,7 @@ class LabelService
      * @param list<string> $extIdCandidates When non-empty, used with {@see BackendApiClient::findShipmentsForConnector}; otherwise only {@see $externalOrderId} is tried for extId shipment listing.
      * @param array<string, mixed>|null $backendOrderEntity Octava order entity when already resolved (improves shipment discovery by backend order id / embedded delivery request).
      * @param int|null $wcOrderId WooCommerce order ID for structured logs (admin actions).
-     * @return array{status:string,label_url?:string,label_file?:string,message?:string}
+     * @return array{status:string,label_url?:string,label_file?:string,message?:string,cod_blocked?:bool}
      */
     public function requestLabel(
         string $externalOrderId,
@@ -72,13 +72,40 @@ class LabelService
         }
 
         $deliveryRequestId = (int) $shipment['id'];
+        $detail = null;
+        if ($wcOrderId !== null) {
+            $order = wc_get_order($wcOrderId);
+            if (!$order instanceof \WC_Order) {
+                return ['status' => 'error', 'message' => __('Order not found.', 'izprati-bulgaria-shipping')];
+            }
+            if ($order->get_payment_method() === 'cod' || isset($shipment['codOverrideAmount']) || isset($shipment['cod_override_amount'])) {
+                // Re-read the selected shipment. The list or embedded snapshot may predate an edit.
+                $detail = $this->apiClient->getShipmentById($deliveryRequestId);
+                if ($detail === null || (int) ($detail['id'] ?? 0) !== $deliveryRequestId
+                    || ($order->get_payment_method() === 'cod' && !isset($detail['payment'], $detail['state']))
+                    || ((isset($shipment['codOverrideAmount']) || isset($shipment['cod_override_amount']))
+                        && !array_key_exists('codOverrideAmount', $detail) && !array_key_exists('cod_override_amount', $detail))
+                ) {
+                    return ['status' => 'error', 'cod_blocked' => true, 'message' => __('COD cannot be verified. Check the shipment amount, payment status and currency before creating a label.', 'izprati-bulgaria-shipping')];
+                }
+                $shipments[0] = $detail;
+                $check = CodCheck::inspect($order, $shipments);
+                if (!empty($check['blocked'])) {
+                    return [
+                        'status' => 'error',
+                        'cod_blocked' => true,
+                        'message' => $check['warning'] ?? __('Check the existing label with the carrier. Re-importing cannot change it.', 'izprati-bulgaria-shipping'),
+                    ];
+                }
+            }
+        }
 
         $tasksInfo = $this->apiClient->findPreprocessingTasksForShipment($deliveryRequestId);
         $existingTaskId = $tasksInfo['task_id'];
         $queueId = $tasksInfo['queue_id'];
 
         if ($queueId === null) {
-            $detail = $this->apiClient->getShipmentById($deliveryRequestId);
+            $detail ??= $this->apiClient->getShipmentById($deliveryRequestId);
             $senderId = BackendApiClient::extractSenderIdFromDeliveryRequestDetail($detail);
             PluginLog::log('info', 'labels', $this->labelContext($externalOrderId, $wcOrderId) + [
                 'note' => 'processing_queue_missing_creating',

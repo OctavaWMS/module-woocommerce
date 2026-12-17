@@ -464,7 +464,14 @@ class AdminLabelActions
     private function bulkCreateAndPrintLabels(array $orderIds): array
     {
         $create = $this->bulkCreateLabels($orderIds, __('OctavaWMS create and print labels', 'izprati-bulgaria-shipping'));
-        $print = $this->bulkPrintLabels($orderIds, __('OctavaWMS create and print labels', 'izprati-bulgaria-shipping'));
+        // A failed creation can still have an old task. Never include it in this print batch.
+        $printable = [];
+        foreach ($create['rows'] as $row) {
+            if (in_array($row['status'], ['created', 'skipped'], true)) {
+                $printable[] = $row['order_id'];
+            }
+        }
+        $print = $this->bulkPrintLabels($printable, __('OctavaWMS create and print labels', 'izprati-bulgaria-shipping'));
         $summary = $this->emptyBulkSummary(__('OctavaWMS create and print labels', 'izprati-bulgaria-shipping'), 'success', '');
         $summary['rows'] = array_merge($create['rows'] ?? [], $print['rows'] ?? []);
         $summary['download_url'] = $print['download_url'] ?? null;
