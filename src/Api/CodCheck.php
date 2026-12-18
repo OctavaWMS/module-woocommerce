@@ -97,10 +97,33 @@ final class CodCheck
             return true;
         }
 
-        return (float) $order->get_total() > 0 && (
-            ($state !== null && $state !== 'payment_waiting')
-            || (method_exists($order, 'get_date_paid') && $order->get_date_paid() !== null)
-        );
+        if ((float) $order->get_total() <= 0) {
+            return false;
+        }
+        if (($state !== null && $state !== 'payment_waiting')
+            || (method_exists($order, 'get_transaction_id') && $order->get_transaction_id() !== '')
+        ) {
+            return true;
+        }
+
+        $paid = method_exists($order, 'get_date_paid') ? $order->get_date_paid() : null;
+        if ($paid === null) {
+            return false;
+        }
+
+        // Some checkouts stamp COD as paid on creation. A later payment stays protected.
+        if ($state !== 'payment_waiting' || !$order->has_status('on-hold')
+            || !method_exists($order, 'get_transaction_id') || $order->is_paid()
+        ) {
+            return true;
+        }
+        $created = $order->get_date_created();
+        if (!$created instanceof \DateTimeInterface || !$paid instanceof \DateTimeInterface) {
+            return true;
+        }
+
+        $delay = $paid->getTimestamp() - $created->getTimestamp();
+        return $delay < 0 || $delay >= 60;
     }
 
     /** @param array<string,mixed> $shipment */

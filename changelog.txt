@@ -1,5 +1,9 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-18 - version 1.6.8
+
+* Fixed - Allow verified on-hold COD orders with an automatic checkout payment date to proceed to label creation. Retain checks for payment transactions, refunds and conflicting amounts.
+
 2026-12-17 - version 1.6.7
 
 * Fixed - Verify cash on delivery amounts against WooCommerce before creating individual and bulk labels. Show a warning for conflicting amounts and locked shipments.

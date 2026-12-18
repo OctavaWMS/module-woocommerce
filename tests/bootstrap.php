@@ -167,6 +167,43 @@ if (! class_exists('WC_Order', false)) {
      */
     final class WC_Order
     {
+        public string $status = 'pending';
+        public string $transactionId = '';
+        public ?DateTimeInterface $datePaid = null;
+        public ?DateTimeInterface $dateCreated = null;
+        public bool $paid = false;
+        public float $refunded = 0.0;
+
+        public function has_status(string|array $statuses): bool
+        {
+            return in_array($this->status, (array) $statuses, true);
+        }
+
+        public function get_transaction_id(): string
+        {
+            return $this->transactionId;
+        }
+
+        public function get_date_paid(): ?DateTimeInterface
+        {
+            return $this->datePaid;
+        }
+
+        public function get_date_created(): ?DateTimeInterface
+        {
+            return $this->dateCreated;
+        }
+
+        public function is_paid(): bool
+        {
+            return $this->paid;
+        }
+
+        public function get_total_refunded(): float
+        {
+            return $this->refunded;
+        }
+
         public function __construct(
             private int $id = 42,
             private string $orderKey = 'wc_order_testkey99',
