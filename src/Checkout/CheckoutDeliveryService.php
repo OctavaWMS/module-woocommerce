@@ -24,6 +24,9 @@ final class CheckoutDeliveryService
 
     public function register(): void
     {
+        if (defined('OCTAVA_QUOTES_V2')) {
+            add_filter('woocommerce_cart_shipping_packages', [QuotesV2Checkout::class, 'varyPackages']);
+        }
         add_filter('woocommerce_shipping_methods', [$this, 'registerShippingMethod']);
         add_action('wp_enqueue_scripts', [$this, 'enqueueAssets']);
         add_action('wp_ajax_octavawms_checkout_service_points', [$this, 'handleServicePoints']);
