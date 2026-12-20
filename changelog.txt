@@ -1,5 +1,10 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-20 - version 1.7.1
+
+* Added - Let stores opt in to Quotes v2 pricing for mapped shipping options. Preserve shipping method IDs and pickup points.
+* Fixed - Align the plugin header, stable tag and reported version with the distribution package.
+
 2026-12-18 - version 1.6.8
 
 * Fixed - Allow verified on-hold COD orders with an automatic checkout payment date to proceed to label creation. Retain checks for payment transactions, refunds and conflicting amounts.

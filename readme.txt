@@ -4,7 +4,7 @@ Tags: shipping, fulfillment, labels, pickup points, couriers
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.6.8
+Stable tag: 1.7.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -85,6 +85,9 @@ Yes. The extension supports both classic checkout and WooCommerce Cart and Check
 Use the support channel where you obtained the plugin: its WordPress.org support forum or the WooCommerce Marketplace support channel. General Изпрати.БГ documentation is available at https://izprati.bg/docs/.
 
 == Changelog ==
+
+= 1.7.1 - 2026-12-20 =
+* Stores that opt in to Quotes v2 can update prices for selected shipping options while keeping their pickup points. Other stores keep their existing checkout prices.
 
 = 1.6.8 - 2026-12-18 =
 * Fix label creation for on-hold cash on delivery orders with an automatic payment date at checkout. Conflicting amounts and confirmed payments still block new labels.
