@@ -49,6 +49,20 @@ final class CheckoutCalculator
         }
 
         $rates = $this->normalizeRates($result['data']);
+        $config = QuotesV2Checkout::configuration();
+        if ($config !== null && $rates !== []) {
+            $gross = 0.0;
+            foreach ($package['contents'] ?? [] as $line) {
+                $gross += (float) ($line['line_subtotal'] ?? 0) + (float) ($line['line_subtotal_tax'] ?? 0);
+            }
+            $package['weight_grams'] = $payload['weight'];
+            $package['item_gross_total'] = $gross > 0 ? $gross : $payload['estimatedCost'];
+            $package['merchandise_spend'] = $payload['estimatedCost'];
+            $rates = (new QuotesV2Checkout(new QuotesV2Client($this->apiClient), $config))->reprice(
+                $package, $rates, get_woocommerce_currency(), wc_get_price_decimals(),
+                QuotesV2Checkout::payment(), wp_get_current_user(),
+            );
+        }
         $rawRateCount = is_array($result['data']['rates'] ?? null) ? count($result['data']['rates']) : 0;
         $this->logCalculator(
             $rates === [] ? 'warning' : 'info',

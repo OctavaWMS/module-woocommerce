@@ -7,7 +7,7 @@ namespace OctavaWMS\WooCommerce;
 /** Marketplace distribution identity while internal identifiers stay backward compatible. */
 final class Distribution
 {
-    public const VERSION = '1.6.8';
+    public const VERSION = '1.7.1';
 
     public const PRODUCT_NAME = 'Изпрати.БГ Shipping for WooCommerce';
 

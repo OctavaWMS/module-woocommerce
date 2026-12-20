@@ -5,6 +5,7 @@ WordPress + WooCommerce plugin that **connects your store to OctavaWMS**. It inc
 ## Documentation
 
 - **[Documentation index](docs/README.md)** — module overview, merchant-facing guides, links to deeper topics.
+- [Quotes 2.0 rollout and compatibility](https://github.com/tasselchof/OctavaWMS-workspace/blob/main/docs/general/quotes-v2-rollout-and-compatibility.md#recovery-and-rollback) covers opt-in checkout pricing, fallback behavior and rollback checks.
 - **[Agent / ClickUp conventions](AGENTS.md)** — commits, `composer check`, task list and tag (for contributors and coding agents; not included in the distribution zip).
 
 ## Requirements
@@ -277,3 +278,21 @@ In the [integration-woocommerce](https://github.com/OctavaWMS/integration-woocom
 ## License
 
 GPL-2.0-or-later. See [`LICENSE`](LICENSE).
+
+### Optional Quotes 2.0 checkout pricing
+
+The default calculator continues to discover eligible carrier services, labels,
+pickup points and rate IDs. An optional server-only OCTAVA_QUOTES_V2 array in
+WordPress configuration can reprice selected options. Supply the numeric string
+sourceId matching this installation, businessUuid, the HTTPS url of its private
+/v2/quotes gateway, a source-specific bearer token of at least 32 characters and
+a services map. Each key is deliveryService:tariff:methodKind, with default for
+a missing tariff and one of address, office or locker for the kind. For example,
+the synthetic key 19:10:office can map to the canonical service ID S.
+
+The gateway must route to the matching WooCommerce source socket. Configure the
+signed business policy separately. Unmapped rates retain their original price.
+Incomplete responses, mismatched currency or authority, and transport failures
+retain the original set. Explicitly disabled or unmatched options are omitted.
+Test tax handling, payment changes, session caching and pickup selection on the
+target store before enabling the mapping. Never expose credentials to JavaScript.
