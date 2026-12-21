@@ -3,7 +3,7 @@
  * Plugin Name: Изпрати.БГ Shipping for WooCommerce
  * Plugin URI: https://izprati.bg/
  * Description: Connect WooCommerce to Изпрати.БГ for carrier rates, pickup points, order synchronization, and shipping labels.
- * Version: 1.7.1
+ * Version: 1.7.2
  * Author: TagOnTrack
  * Author URI: https://tagontrack.com/
  * Requires at least: 6.2

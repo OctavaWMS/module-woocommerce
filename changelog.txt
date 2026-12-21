@@ -1,5 +1,10 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-21 - version 1.7.2
+
+* Added - Sign in or create an Изпрати.БГ account during Connect and approve the store. Resume interrupted approval from WooCommerce settings.
+* Fixed - Show the server’s error message when available if Connect fails.
+
 2026-12-20 - version 1.7.1
 
 * Added - Let stores opt in to Quotes v2 pricing for mapped shipping options. Preserve shipping method IDs and pickup points.
