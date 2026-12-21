@@ -18,6 +18,22 @@ return [
     'Create shipping label' => 'Създай товарителница',
 
     // Settings page — connection area
+    'Shipping is connected. Account approval is pending.' =>
+        'Доставките са свързани. Очаква се потвърждение на профила.',
+    'Your Izprati account is linked. You can continue setting up shipping below.' =>
+        'Профилът Ви в Изпрати.БГ е свързан. Продължете с настройките за доставка по-долу.',
+    'Shipping is connected. Account approval expired. Select Reconnect shipping to start a new approval.' =>
+        'Доставките са свързани. Срокът за потвърждение на профила изтече. Изберете „Повторно свързване на доставките“.',
+    'Check account approval' => 'Проверете потвърждението на профила',
+    'Continue account approval' => 'Продължете с потвърждението на профила',
+    'When prompted, sign in or create an Izprati account and approve this store. You will return here to finish setup.' =>
+        'Влезте или създайте профил в Изпрати.БГ и потвърдете свързването на магазина. След това ще се върнете тук, за да завършите настройките.',
+    'Open Izprati account' => 'Отворете профила си в Изпрати.БГ',
+    'Reconnect shipping' => 'Повторно свързване на доставките',
+    'Open shipping panel' => 'Отворете панела за доставки',
+    'Connecting shipping reports the store name, URL, software versions, language, country, currency, connection status and last activity to AccountPortal and notifies our team. This report does not link an account or start a subscription.' =>
+        'При свързване на доставките изпращаме до AccountPortal името и адреса на магазина, версиите на софтуера, езика, държавата, валутата, състоянието на връзката и последната активност. Екипът ни получава известие. С този отчет не се свързва профил и не се активира абонамент.',
+    'Privacy policy' => 'Политика за поверителност',
     'Connected to OctavaWMS' => 'Свързано с Изпрати.БГ',
     'Connect to OctavaWMS' => 'Свързване с Изпрати.БГ',
     'Connect your store to OctavaWMS for shipping label generation and order management.' =>

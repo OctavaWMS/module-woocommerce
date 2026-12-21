@@ -103,6 +103,7 @@ class SettingsPage extends \WC_Integration
         $ak = (string) $this->get_option('api_key', '');
 
         $connected = $ak !== '';
+        $linked = $connected && AccountLink::isLinked();
         $statusClass = $connected ? 'octavawms-badge--ok' : 'octavawms-badge--off';
         $statusText = $connected
             ? esc_html__('Connected to OctavaWMS', 'izprati-bulgaria-shipping')
@@ -118,16 +119,29 @@ class SettingsPage extends \WC_Integration
                     <?php echo esc_html($statusText); ?>
                 </span>
             </p>
+            <?php if ($connected) { AccountLink::renderStatus(); } ?>
             <p>
-                <button type="button" class="button button-primary" id="octavawms-connect-btn">
-                    <?php esc_html_e('Connect to OctavaWMS', 'izprati-bulgaria-shipping'); ?>
+                <?php if ($linked) : ?>
+                    <a class="button button-primary" id="octavawms-account-link" href="https://account.izprati.bg/billing" target="_blank" rel="noopener noreferrer">
+                        <?php esc_html_e('Open Izprati account', 'izprati-bulgaria-shipping'); ?>
+                    </a>
+                <?php endif; ?>
+                <button type="button" class="button <?php echo $linked ? 'button-secondary' : 'button-primary'; ?>" id="octavawms-connect-btn">
+                    <?php if ($connected) : ?>
+                        <?php esc_html_e('Reconnect shipping', 'izprati-bulgaria-shipping'); ?>
+                    <?php else : ?>
+                        <?php esc_html_e('Connect to OctavaWMS', 'izprati-bulgaria-shipping'); ?>
+                    <?php endif; ?>
                 </button>
                 <button type="button" class="button button-secondary" id="octavawms-panel-login-btn">
-                    <?php esc_html_e('Login to the panel', 'izprati-bulgaria-shipping'); ?>
+                    <?php esc_html_e('Open shipping panel', 'izprati-bulgaria-shipping'); ?>
                 </button>
                 <span class="spinner" id="octavawms-connect-spinner" style="float:none;visibility:hidden"></span>
             </p>
-            <p class="description"><?php esc_html_e('Connecting also registers this store with AccountPortal and notifies our team. It shares the store URL/name, software versions, language, country/currency, connection status and last seen. It creates no separate login or subscription.', 'izprati-bulgaria-shipping'); ?> <a href="https://izprati.bg/privacy-policy/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Privacy policy', 'izprati-bulgaria-shipping'); ?></a></p>
+            <p class="description"><?php esc_html_e('Connecting shipping reports the store name, URL, software versions, language, country, currency, connection status and last activity to AccountPortal and notifies our team. This report does not link an account or start a subscription.', 'izprati-bulgaria-shipping'); ?> <a href="https://izprati.bg/privacy-policy/" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Privacy policy', 'izprati-bulgaria-shipping'); ?></a></p>
+            <?php if (! $linked) : ?>
+                <p class="description"><?php esc_html_e('When prompted, sign in or create an Izprati account and approve this store. You will return here to finish setup.', 'izprati-bulgaria-shipping'); ?></p>
+            <?php endif; ?>
             <p class="description" id="octavawms-connect-message" style="min-height:1.5em" aria-live="polite"></p>
         </div>
         <hr>

@@ -20,6 +20,8 @@ class ConnectService
     {
         add_action('wp_ajax_' . self::ACTION, [$this, 'handleAjaxConnect']);
         add_action('wp_ajax_' . self::PANEL_LOGIN_ACTION, [$this, 'handleAjaxPanelLoginUrl']);
+        add_action('template_redirect', [AccountLink::class, 'proof'], 0);
+        add_action('admin_init', [AccountLink::class, 'confirm']);
         // Priority 20: run after WooCommerce (priority 10) has registered selectWoo.
         add_action('admin_enqueue_scripts', [$this, 'maybeEnqueueConnectScript'], 20);
     }
@@ -27,7 +29,7 @@ class ConnectService
     /**
      * Build JSON body + headers for POST /apps/woocommerce/connect (including optional HMAC auth).
      *
-     * @param array{siteUrl:string, adminEmail:string, storeName:string} $body
+     * @param array{siteUrl:string, adminEmail:string, storeName:string, linkChallenge?:string} $body
      *
      * @return array{body_json: string, headers: array<string, string>, key_last7: string|null}
      */
@@ -81,7 +83,7 @@ class ConnectService
                 'connected' => __('Connected to OctavaWMS', 'izprati-bulgaria-shipping'),
                 'notConnected' => __('Not connected', 'izprati-bulgaria-shipping'),
                 'error' => __('Connect request failed. Check your site can reach the OctavaWMS service.', 'izprati-bulgaria-shipping'),
-                'panelLogin' => __('Login to the panel', 'izprati-bulgaria-shipping'),
+                'panelLogin' => __('Open shipping panel', 'izprati-bulgaria-shipping'),
                 'panelLoginError' => __('Could not open Octava panel. Try connecting again or check logs.', 'izprati-bulgaria-shipping'),
             ],
         ]);
@@ -156,6 +158,7 @@ class ConnectService
             'siteUrl' => (string) home_url(),
             'adminEmail' => (string) get_option('admin_email', ''),
             'storeName' => (string) get_bloginfo('name', 'display'),
+            'linkChallenge' => bin2hex(random_bytes(32)),
         ];
         if ($body['adminEmail'] === '' || $body['siteUrl'] === '') {
             wp_send_json_error(['message' => __('Site URL and admin email are required.', 'izprati-bulgaria-shipping')], 400);
@@ -186,6 +189,7 @@ class ConnectService
             $url,
             [
                 'timeout' => 45,
+                'redirection' => 0,
                 'headers' => $requestHeaders,
                 'body' => $bodyJson,
             ]
@@ -215,42 +219,41 @@ class ConnectService
             PluginLog::log(
                 'error',
                 'connect',
-                array_merge(
-                    PluginLog::httpExchange('POST', $url, $requestHeaders, $body, $response),
-                    [
-                        'signed_with_key_last7' => $keyLast7,
-                        'parse_note' => 'body is not a JSON object',
-                    ]
-                )
+                [
+                    'http_status' => $code,
+                    'signed_with_key_last7' => $keyLast7,
+                    'parse_note' => 'body is not a JSON object',
+                ]
             );
             wp_send_json_error(
                 [
                     'message' => sprintf(
-                        // translators: %d HTTP status, %s response excerpt.
+                        // translators: %d HTTP status.
                         __('Invalid response from connect service (HTTP %1$d).', 'izprati-bulgaria-shipping'),
                         $code
-                    ) . ' ' . mb_substr($raw, 0, 200),
+                    ),
                 ],
                 502
             );
         }
 
         $apiClient = new BackendApiClient();
-        if ($apiClient->ingestConnectResponseArray($data)) {
-            if ($code >= 200 && $code < 300) {
-                try {
-                    do_action('octavawms_service_connected');
-                } catch (\Throwable $error) {
-                    PluginLog::log('warning', 'installation_registration', ['message' => 'Store registration could not be queued.']);
-                }
+        if ($code >= 200 && $code < 300 && $apiClient->ingestConnectResponseArray($data)) {
+            $result = ['connected' => true, 'message' => __('Connected. Your credentials are saved.', 'izprati-bulgaria-shipping')];
+            $ticket = $data['linkTicket'] ?? null;
+            if (is_string($ticket) && AccountLink::begin($body['linkChallenge'], $ticket, (int) ($data['sourceId'] ?? $data['source_id'] ?? 0))) {
+                nocache_headers();
+                $result['linkTicket'] = $ticket;
+                $result['message'] = __('Shipping is connected. Account approval is pending.', 'izprati-bulgaria-shipping');
+            } else {
+                $result['api_key'] = Options::getApiKey();
             }
-            wp_send_json_success(
-                [
-                    'connected' => true,
-                    'message' => __('Connected. Your credentials are saved.', 'izprati-bulgaria-shipping'),
-                    'api_key' => Options::getApiKey(),
-                ]
-            );
+            try {
+                do_action('octavawms_service_connected');
+            } catch (\Throwable $error) {
+                PluginLog::log('warning', 'installation_registration', ['message' => 'Store registration could not be queued.']);
+            }
+            wp_send_json_success($result);
         }
 
         PluginLog::log(

@@ -241,6 +241,10 @@ final class PluginLog
                 $out[$key] = '[omitted from logs]';
                 continue;
             }
+            if (in_array(strtolower($key), ['linkticket', 'linkchallenge', 'ticket'], true)) {
+                $out[$key] = '[redacted]';
+                continue;
+            }
             if (self::isSensitiveKey($key)) {
                 if (is_string($v)) {
                     $out[$key] = self::tokenMaskedPreview($v);
