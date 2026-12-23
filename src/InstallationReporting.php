@@ -57,6 +57,7 @@ final class InstallationReporting
         wp_nonce_field(self::SETUP_ACTION);
         echo '<input type="hidden" name="action" value="' . esc_attr(self::SETUP_ACTION) . '">';
         echo '<p><label>' . esc_html__('Contact email to share (optional)', 'izprati-bulgaria-shipping') . ' <input type="email" name="setup_email" maxlength="254" value=""></label></p>';
+        echo '<p><label><input type="checkbox" name="welcome_email" value="1"> ' . esc_html__('Send me one welcome email in Bulgarian with setup tips at the address above. This is optional.', 'izprati-bulgaria-shipping') . '</label></p>';
         echo '<p><button type="submit" class="button button-primary" name="setup_choice" value="register">' . esc_html__('Register and share store details', 'izprati-bulgaria-shipping') . '</button> ';
         echo '<button type="submit" class="button" name="setup_choice" value="skip">' . esc_html__('Continue without reporting', 'izprati-bulgaria-shipping') . '</button></p></form></div>';
     }
@@ -76,7 +77,8 @@ final class InstallationReporting
         }
         if ($this->needsSetup()) {
             $email = $choice === 'register' && isset($_POST['setup_email']) && is_string($_POST['setup_email']) ? sanitize_email(wp_unslash($_POST['setup_email'])) : '';
-            if (! $this->configure($choice === 'register', $email)) {
+            $welcome = $choice === 'register' && $this->welcomeRequested('setup_email', $email);
+            if (! $this->configure($choice === 'register', $email, welcome: $welcome)) {
                 wp_die(esc_html__('Registration is busy. Retry in a few seconds.', 'izprati-bulgaria-shipping'));
             }
             $this->rememberSetup($choice);
@@ -138,6 +140,9 @@ final class InstallationReporting
             return;
         }
         $state = (array) get_option(self::OPTION, []);
+        if (($state['siteUrl'] ?? '') !== $this->siteUrl()) {
+            $state = [];
+        }
         echo '<div class="wrap"><h1>' . esc_html__('Izprati installation reporting', 'izprati-bulgaria-shipping') . '</h1>';
         echo '<p>' . esc_html__('Optionally share this site URL, store name, software versions, language, store country/currency, connection status and last seen with AccountPortal. Contact email is optional and unverified. No password, user account or subscription is created. Local plugin features work without reporting.', 'izprati-bulgaria-shipping') . '</p>';
         echo '<p><a href="https://izprati.bg/privacy-policy/">' . esc_html__('Privacy policy', 'izprati-bulgaria-shipping') . '</a> · <a href="https://account.tagontrack.app/register">' . esc_html__('Create or sign in to your account', 'izprati-bulgaria-shipping') . '</a></p>';
@@ -146,12 +151,25 @@ final class InstallationReporting
         echo '<input type="hidden" name="action" value="' . esc_attr(self::ACTION) . '">';
         echo '<p><label><input type="checkbox" name="reporting_enabled" value="1" ' . checked(! empty($state['enabled']), true, false) . '> ' . esc_html__('Allow optional installation reporting', 'izprati-bulgaria-shipping') . '</label></p>';
         echo '<p><label>' . esc_html__('Contact email to share (optional)', 'izprati-bulgaria-shipping') . ' <input type="email" name="reporting_email" maxlength="254" value="' . esc_attr((string) ($state['email'] ?? '')) . '"></label></p>';
+        echo '<p><label><input type="checkbox" name="welcome_email" value="1" ' . checked(! empty($state['welcomeConsentAt']), true, false) . '> ' . esc_html__('Send me one welcome email in Bulgarian with setup tips at the address above. This is optional.', 'izprati-bulgaria-shipping') . '</label></p>';
         submit_button(__('Save and retry delivery', 'izprati-bulgaria-shipping'));
         echo '</form><p>' . esc_html__('Reporting status:', 'izprati-bulgaria-shipping') . ' ' . esc_html(! empty($state['enabled']) ? __('Enabled', 'izprati-bulgaria-shipping') : __('Disabled', 'izprati-bulgaria-shipping'));
         echo ' · ' . esc_html__('Last acknowledgement:', 'izprati-bulgaria-shipping') . ' ' . esc_html((string) ($state['ackAt'] ?? '—'));
         echo ' · ' . esc_html__('Pending events:', 'izprati-bulgaria-shipping') . ' ' . esc_html((string) count($state['queue'] ?? []));
         echo ' · ' . esc_html((string) ($state['error'] ?? '')) . '</p>';
         echo '<p>' . esc_html__('Delivery retries automatically when WordPress cron runs. Quiet sites or disabled cron can delay reporting. Disabling stops observations and queues a minimal withdrawal notice; it does not delete inventory or disconnect shipping.', 'izprati-bulgaria-shipping') . '</p></div>';
+    }
+
+    private function welcomeRequested(string $field, string $email): bool
+    {
+        if (($_POST['welcome_email'] ?? null) !== '1') {
+            return false;
+        }
+        // Never send to a different address produced by sanitizing invalid input.
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || $email !== trim(wp_unslash($_POST[$field]))) {
+            wp_die(esc_html__('Enter a valid contact email or clear the welcome email option.', 'izprati-bulgaria-shipping'), '', ['response' => 400]);
+        }
+        return true;
     }
 
     public function save(): void
@@ -162,7 +180,8 @@ final class InstallationReporting
         check_admin_referer(self::ACTION);
         $enabled = isset($_POST['reporting_enabled']) && is_string($_POST['reporting_enabled']) && wp_unslash($_POST['reporting_enabled']) === '1';
         $email = isset($_POST['reporting_email']) && is_string($_POST['reporting_email']) ? sanitize_email(wp_unslash($_POST['reporting_email'])) : '';
-        if (! $this->configure($enabled, $email)) {
+        $welcome = $enabled && $this->welcomeRequested('reporting_email', $email);
+        if (! $this->configure($enabled, $email, welcome: $welcome)) {
             wp_die(esc_html__('Reporting is busy delivering an event. Retry saving in a few seconds.', 'izprati-bulgaria-shipping'));
         }
         $this->rememberSetup($enabled ? 'register' : 'skip');
@@ -214,9 +233,9 @@ final class InstallationReporting
         return $state;
     }
 
-    public function configure(bool $enabled, string $email = '', ?string $consentAt = null): bool
+    public function configure(bool $enabled, string $email = '', ?string $consentAt = null, bool $welcome = false): bool
     {
-        $saved = $this->locked(function () use ($enabled, $email, $consentAt): void {
+        $saved = $this->locked(function () use ($enabled, $email, $consentAt, $welcome): void {
             $state = (array) get_option(self::OPTION, []);
             if (isset($state['siteUrl']) && $state['siteUrl'] !== $this->siteUrl()) {
                 $state = []; // A clone cannot withdraw the original site's consent.
@@ -225,19 +244,28 @@ final class InstallationReporting
             if ($enabled) {
                 $state = $this->identity($state);
                 $state['enabled'] = true;
+                $connectionPending = $this->connected() && (empty($state['observedConnected'])
+                    || in_array('connected', array_column($state['queue'], 'eventName'), true));
+                $contactChanged = ($state['email'] ?? '') !== $email;
+                $choiceChanged = $welcome !== (bool) ($state['welcomeConsentAt'] ?? false);
+                if ($contactChanged || $choiceChanged) {
+                    // Supersede stale snapshots with a higher sequence, never retry an old opt-in.
+                    $state['queue'] = array_values(array_filter($state['queue'],
+                        static fn(array $item): bool => $item['eventName'] === 'withdrawn'));
+                    $state['welcomeConsentAt'] = $welcome && $email !== '' ? gmdate('Y-m-d\TH:i:s\Z') : null;
+                }
                 $state['email'] = $email;
                 $state['consentAt'] = $consentAt ?? gmdate('Y-m-d\TH:i:s\Z');
-                if (! $wasEnabled || empty($state['registered'])) {
-                    // An unacknowledged registration must retain its exact event across retries.
-                    if (empty($state['queue']) || end($state['queue'])['eventName'] === 'withdrawn') {
-                        $state = $this->enqueue($state, 'registered');
-                    }
+                $afterWithdrawal = ! empty($state['queue']) && end($state['queue'])['eventName'] === 'withdrawn';
+                if ($afterWithdrawal || (empty($state['queue']) && (! $wasEnabled || empty($state['registered'])))) {
+                    $state = $this->enqueue($state, 'registered');
                 } elseif (empty($state['queue'])) {
-                    $state = $this->enqueue($state, 'heartbeat');
+                    $state = $this->enqueue($state, $connectionPending ? 'connected' : 'heartbeat');
                 }
             } elseif ($wasEnabled) {
                 $state['enabled'] = false;
                 $state['email'] = '';
+                unset($state['welcomeConsentAt']);
                 $state['queue'] = [];
                 // A first request may have committed despite an ambiguous HTTP response.
                 $state = $this->enqueue($state, 'withdrawn');
@@ -277,6 +305,9 @@ final class InstallationReporting
             'siteUrl' => $state['siteUrl'], 'storeName' => $withdrawn ? 'Reporting withdrawn' : mb_substr((string) get_bloginfo('name'), 0, 200),
             'contactEmail' => $withdrawn || empty($state['email']) ? null : $state['email'], 'consentVersion' => self::CONSENT, 'consentAt' => $state['consentAt'],
             'occurredAt' => gmdate('Y-m-d\TH:i:s\Z'), 'connected' => ! $withdrawn && $this->connected(), 'environment' => $withdrawn ? ['plugin' => '', 'wordpress' => '', 'woocommerce' => '', 'php' => '', 'locale' => '', 'country' => '', 'currency' => ''] : $this->snapshot()];
+        if (! $withdrawn && ! empty($state['welcomeConsentAt'])) {
+            $payload['welcomeConsentAt'] = $state['welcomeConsentAt'];
+        }
         $state['queue'][] = $payload;
         $state['lastQueued'] = time();
         $state['observedVersion'] = $this->version();
