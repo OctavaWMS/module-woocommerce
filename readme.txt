@@ -4,7 +4,7 @@ Tags: shipping, fulfillment, labels, pickup points, couriers
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.7.2
+Stable tag: 1.7.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -86,6 +86,9 @@ Use the support channel where you obtained the plugin: its WordPress.org support
 
 == Changelog ==
 
+= 1.7.3 - 2026-12-23 =
+* Request one optional welcome email in Bulgarian with setup tips. You can change your choice in the reporting settings.
+
 = 1.7.2 - 2026-12-21 =
 * Sign in or create an Изпрати.БГ account during Connect, approve the store, and return to WooCommerce to finish shipping setup.
 * If Connect fails, the plugin shows the server’s error message when available.
@@ -136,6 +139,8 @@ Use the support channel where you obtained the plugin: its WordPress.org support
 * Added Marketplace-ready packaging and version validation.
 
 == Optional installation reporting ==
+
+A separate unchecked option lets you request one setup email in Bulgarian. Enter your contact address and select the option. AccountPortal receives your choice and its timestamp. Staff review a masked address in Telegram through n8n. Only after approval does the mail service receive the address to send the email. You can clear the option in reporting settings to withdraw a pending request once the change reaches AccountPortal. Sharing an address alone does not request the email.
 
 Settings > Izprati reporting provides an optional, unchecked installation-reporting choice. No report is sent before an administrator opts in. All local features remain available without reporting.
 

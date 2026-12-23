@@ -1,5 +1,9 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-23 - version 1.7.3
+
+* Added - Request one optional welcome email in Bulgarian with setup tips. You can change your choice in the reporting settings.
+
 2026-12-21 - version 1.7.2
 
 * Added - Sign in or create an Изпрати.БГ account during Connect and approve the store. Resume interrupted approval from WooCommerce settings.
