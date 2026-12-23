@@ -957,20 +957,6 @@
     );
   }
 
-  function postPanelLoginUrl() {
-    const body = new URLSearchParams();
-    body.set('action', 'octavawms_panel_login_url');
-    body.set('security', String(cfg.panelLoginNonce || ''));
-    return fetch(cfg.ajaxUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body,
-      credentials: 'same-origin',
-    }).then(function (r) {
-      return r.json();
-    });
-  }
-
   /** @returns {boolean} */
   function placesTableHasRenderableRows() {
     const tbody = document.querySelector('#octavawms-places-body tbody.places-tbody');
@@ -2330,18 +2316,11 @@
           return;
         }
         btn.disabled = true;
-        postPanelLoginUrl()
-          .then(function (j) {
-            if (j && j.success && j.data && j.data.loginUrl) {
-              window.open(String(j.data.loginUrl), '_blank', 'noopener,noreferrer');
-              return;
-            }
-            window.alert((j && j.data && j.data.message) || cfg.strings.panelLoginError || cfg.strings.error);
-          })
+        window.octavawmsOpenPanel(cfg)
           .catch(function () {
             window.alert(cfg.strings.panelLoginError || cfg.strings.error);
           })
-          .then(function () {
+          .finally(function () {
             btn.disabled = false;
           });
         return;

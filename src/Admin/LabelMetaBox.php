@@ -191,7 +191,7 @@ CSS;
 
         $pluginMain = dirname(__DIR__, 2) . '/octavawms-woocommerce.php';
 
-        $scriptDeps = ['jquery'];
+        $scriptDeps = ['jquery', ConnectService::registerPanelLoginScript()];
         if (wp_script_is('selectWoo', 'registered')) {
             wp_enqueue_script('selectWoo');
             $scriptDeps[] = 'selectWoo';
@@ -204,7 +204,7 @@ CSS;
             'octavawms-order-panel',
             plugins_url('assets/js/admin-order-panel.js', $pluginMain),
             $scriptDeps,
-            '1.9.6',
+            (string) filemtime(dirname(__DIR__, 2) . '/assets/js/admin-order-panel.js'),
             true
         );
 

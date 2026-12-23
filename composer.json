@@ -62,6 +62,7 @@
       "php -l tests/I18n/BrandedStringsTest.php",
       "php -l tests/ConnectServiceSignTest.php",
       "php -l tests/ConnectServicePanelLoginTest.php",
+      "php -l tests/PanelLoginTicketTest.php",
       "php -l tests/DistributionTest.php",
       "php -l tests/PluginBootstrapTest.php",
       "php -l tests/ReviewDistributionTest.php",

@@ -21,6 +21,7 @@ class ConnectService
         add_action('wp_ajax_' . self::ACTION, [$this, 'handleAjaxConnect']);
         add_action('wp_ajax_' . self::PANEL_LOGIN_ACTION, [$this, 'handleAjaxPanelLoginUrl']);
         add_action('template_redirect', [AccountLink::class, 'proof'], 0);
+        add_action('template_redirect', [$this, 'panelProof'], 0);
         add_action('admin_init', [AccountLink::class, 'confirm']);
         // Priority 20: run after WooCommerce (priority 10) has registered selectWoo.
         add_action('admin_enqueue_scripts', [$this, 'maybeEnqueueConnectScript'], 20);
@@ -55,6 +56,19 @@ class ConnectService
         ];
     }
 
+    public static function registerPanelLoginScript(): string
+    {
+        $script = 'assets/js/admin-panel-login.js';
+        wp_register_script(
+            'octavawms-panel-login',
+            plugins_url($script, dirname(__DIR__) . '/octavawms-woocommerce.php'),
+            [],
+            (string) filemtime(dirname(__DIR__) . '/' . $script),
+            true
+        );
+        return 'octavawms-panel-login';
+    }
+
     public function maybeEnqueueConnectScript(string $hook): void
     {
         if ($hook !== 'woocommerce_page_wc-settings') {
@@ -73,7 +87,7 @@ class ConnectService
         $script_url = plugins_url($script_rel, $plugin_root . '/octavawms-woocommerce.php');
         $version = is_readable($script_path) ? (string) filemtime($script_path) : '1.0.0';
 
-        wp_register_script('octavawms-admin-connect', $script_url, ['jquery'], $version, true);
+        wp_register_script('octavawms-admin-connect', $script_url, ['jquery', self::registerPanelLoginScript()], $version, true);
 
         wp_localize_script('octavawms-admin-connect', 'octavawmsConnect', [
             'ajaxUrl' => admin_url('admin-ajax.php'),
@@ -282,6 +296,25 @@ class ConnectService
         );
     }
 
+    /** Portal checks that this exact store is requesting a ticket. Never expose the nonce. */
+    public function panelProof(): void
+    {
+        if (($_GET['octavawms_panel_proof'] ?? '') !== '1' || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            return;
+        }
+        nocache_headers();
+        if (! headers_sent()) {
+            header('Cache-Control: no-store, private, max-age=0');
+        }
+        $digest = is_ssl() ? get_transient(BackendApiClient::PANEL_PROOF) : false;
+        if (! is_string($digest) || ! preg_match('/^[a-f0-9]{64}$/D', $digest)
+            || ! delete_transient(BackendApiClient::PANEL_PROOF)) {
+            wp_send_json([], 404);
+            return;
+        }
+        wp_send_json(['ticketHash' => $digest], 200);
+    }
+
     public function handleAjaxPanelLoginUrl(): void
     {
         if (! current_user_can('manage_woocommerce')) {
@@ -291,6 +324,16 @@ class ConnectService
         check_ajax_referer(self::PANEL_LOGIN_NONCE_ACTION, 'security');
 
         $client = new BackendApiClient();
+        $ticket = $client->requestPanelLoginTicket();
+        if (! $ticket['legacy']) {
+            if ($ticket['launchUrl'] === null) {
+                wp_send_json_error(['message' => __('Could not open Octava panel.', 'izprati-bulgaria-shipping')], 400);
+                return;
+            }
+            wp_send_json_success(['loginUrl' => $ticket['launchUrl']]);
+            return;
+        }
+
         $resolved = $client->getPanelLoginRefreshToken();
         if (! $resolved['ok']) {
             wp_send_json_error(

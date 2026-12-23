@@ -25,29 +25,11 @@
       panelBtn.on('click', function () {
         msg.text('');
         panelBtn.prop('disabled', true);
-        $.post(
-          cfg.ajaxUrl,
-          {
-            action: 'octavawms_panel_login_url',
-            security: cfg.panelLoginNonce,
-          },
-          function (r) {
-            if (r && r.success && r.data && r.data.loginUrl) {
-              window.open(String(r.data.loginUrl), '_blank', 'noopener,noreferrer');
-              return;
-            }
-            msg.text(
-              r && r.data && r.data.message
-                ? r.data.message
-                : (cfg.strings && cfg.strings.panelLoginError) || 'Error'
-            );
-          },
-          'json'
-        )
-          .fail(function () {
+        window.octavawmsOpenPanel(cfg)
+          .catch(function () {
             msg.text((cfg.strings && cfg.strings.panelLoginError) || 'Error');
           })
-          .always(function () {
+          .finally(function () {
             panelBtn.prop('disabled', false);
           });
       });
