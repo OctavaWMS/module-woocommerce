@@ -101,8 +101,8 @@ final class InstallationReporting
             wp_schedule_single_event(time() + 60, self::HOOK);
         }
         try {
-            $this->completeServiceRegistration();
-            $this->tick(false); // Persist now; cron delivers without delaying or failing shipping connection.
+            $this->tick(false);
+            $this->deferConnectionDelivery();
         } catch (\Throwable $error) {
             // The durable pending intent/cron retries; reporting must not fail a service connection.
         }
@@ -157,7 +157,7 @@ final class InstallationReporting
         echo ' · ' . esc_html__('Last acknowledgement:', 'izprati-bulgaria-shipping') . ' ' . esc_html((string) ($state['ackAt'] ?? '—'));
         echo ' · ' . esc_html__('Pending events:', 'izprati-bulgaria-shipping') . ' ' . esc_html((string) count($state['queue'] ?? []));
         echo ' · ' . esc_html((string) ($state['error'] ?? '')) . '</p>';
-        echo '<p>' . esc_html__('Delivery retries automatically when WordPress cron runs. Quiet sites or disabled cron can delay reporting. Disabling stops observations and queues a minimal withdrawal notice; it does not delete inventory or disconnect shipping.', 'izprati-bulgaria-shipping') . '</p></div>';
+        echo '<p>' . esc_html__('The plugin tries to deliver connection notices as Connect finishes. WordPress cron retries pending reports. Store managers visiting the dashboard also trigger due connection retries. Disabling stops observations and queues a minimal withdrawal notice. It does not delete inventory or disconnect shipping.', 'izprati-bulgaria-shipping') . '</p></div>';
     }
 
     private function welcomeRequested(string $field, string $email): bool
@@ -332,13 +332,72 @@ final class InstallationReporting
 
     public function observe(): void
     {
-        $this->tick(false); // Admin observations only queue; cron or manual retry performs HTTP.
+        $this->tick(false);
+        if (current_user_can('manage_woocommerce')) {
+            $this->deferConnectionDelivery();
+        }
+    }
+
+    private function connectionDue(): bool
+    {
+        $state = (array) get_option(self::OPTION, []);
+        if (empty($state['enabled']) || ($state['siteUrl'] ?? '') !== $this->siteUrl()) {
+            return false;
+        }
+        $head = $state['queue'][0] ?? [];
+        // An empty queue's deadline is for the daily heartbeat, not a new
+        // connection observed while another request held the queue lock.
+        if ($head && (int) ($state['nextAttempt'] ?? 0) > time()) {
+            return false;
+        }
+        return ($head['eventName'] ?? '') === 'connected'
+            || (($head['eventName'] ?? '') === 'registered' && ! empty($head['connected']))
+            || (empty($state['observedConnected']) && $this->connected());
+    }
+
+    private function deferConnectionDelivery(): void
+    {
+        if ($this->connectionDue() || get_option(self::OPTION . '_service_pending', [])) {
+            add_action('shutdown', [$this, 'deliverConnection'], PHP_INT_MAX);
+        }
+    }
+
+    /** Give Connect a first attempt even on sites that never run WP-Cron. */
+    public function deliverConnection(): void
+    {
+        try {
+            $this->completeServiceRegistration();
+            if (! $this->connectionDue()) {
+                return;
+            }
+            // Finish the AJAX response first where supported. Bound the fallback
+            // on other hosts, and never wait for the full cron retry timeout.
+            if (function_exists('fastcgi_finish_request') && wp_doing_ajax()) {
+                fastcgi_finish_request();
+            }
+            $this->processQueue(true, 2);
+            // An older registration or heartbeat may have been ahead of the
+            // connection. Only follow a successful acknowledgement, in order.
+            $state = (array) get_option(self::OPTION, []);
+            if (! empty($state['enabled']) && empty($state['queue'])
+                && empty($state['observedConnected']) && $this->connected()) {
+                $this->processQueue(true, 2);
+            }
+        } catch (\Throwable $error) {
+            // Reporting is independent of Connect. The persisted queue and
+            // scheduled retry survive a failed best-effort shutdown attempt.
+        }
     }
 
     public function tick(bool $deliver = true): void
     {
+        $this->processQueue($deliver, 10);
+    }
+
+    private function processQueue(bool $deliver, int $timeout): void
+    {
         $this->completeServiceRegistration();
-        $this->locked(function () use ($deliver): void {
+        $this->locked(function () use ($deliver, $timeout): void {
             $state = (array) get_option(self::OPTION, []);
             if (empty($state['enabled']) && empty($state['queue'])) {
                 return;
@@ -366,9 +425,15 @@ final class InstallationReporting
                 return;
             }
             $event = $state['queue'][0];
-            $response = wp_remote_post(self::ENDPOINT, ['timeout' => 10, 'redirection' => 0, 'headers' => ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $state['credential']], 'body' => wp_json_encode($event)]);
-            $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
-            $body = is_wp_error($response) ? [] : json_decode(wp_remote_retrieve_body($response), true);
+            try {
+                $response = wp_remote_post(self::ENDPOINT, ['timeout' => $timeout, 'redirection' => 0, 'headers' => ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $state['credential']], 'body' => wp_json_encode($event)]);
+                $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
+                $body = is_wp_error($response) ? [] : json_decode(wp_remote_retrieve_body($response), true);
+            } catch (\Throwable $error) {
+                // A throwing HTTP filter must also respect the retry deadline.
+                $code = 0;
+                $body = [];
+            }
             if ($code >= 200 && $code < 300 && is_array($body) && ($body['ok'] ?? false) === true && ($body['eventId'] ?? '') === $event['eventId']) {
                 array_shift($state['queue']);
                 $state['registered'] = $event['eventName'] !== 'withdrawn';
