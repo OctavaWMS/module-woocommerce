@@ -155,6 +155,12 @@ Turn either option off under **WooCommerce → Settings → Integrations → Oct
 
 If a site already has a large `octavawms_import_order` backlog, follow the operator runbook in [`docs/guides/action-scheduler-cleanup.md`](docs/guides/action-scheduler-cleanup.md) before re-enabling automatic sync.
 
+## Login to the shipping panel
+
+Both admin buttons require the WooCommerce management capability and a valid WordPress nonce. For a connected source, the plugin asks `POST /apps/woocommerce/panel-login-ticket` for a single-use 60-second link. The server verifies the approved store by fetching `?octavawms_panel_proof=1` over HTTPS during the request. This callback exposes only a one-time digest. Exclude it from caching and allow concurrent requests to the WordPress site.
+
+Older installations without a source ID or a backend returning 404 or 405 on the initial POST retain the previous refresh-token link. Upgrade the backend and reconnect older stores to retire this path. Permission errors, invalid links, network failures and disabled ticket services fail closed.
+
 ## Order edit — OctavaWMS panel
 
 On the order edit screen (classic `shop_order` or HPOS), a meta box **OctavaWMS Connector** loads backend state via AJAX:
@@ -257,7 +263,7 @@ Tests use **PHPUnit 11** and **Brain Monkey** to stub WordPress functions. Notab
 - `octavawms_require_https_for_connect` — `bool` (default `true` except localhost) to require HTTPS for connect.
 - `octavawms_oauth_url` — full URL for `POST /oauth` (default: API base + `/oauth`).
 - `octavawms_oauth_client_id` — OAuth client id for the refresh grant (default: `orderadmin`; known branded domains select their matching client, e.g. `izpratibg` → `izprati`).
-- `octavawms_panel_app_base` — origin for **Login to the panel** (default: `https://app.izprati.bg`, no trailing slash).
+- `octavawms_panel_app_base` - origin for the legacy **Login to the panel** fallback (default: `https://app.izprati.bg`, no trailing slash).
 - `octavawms_brand_pack` — filter the detected tenant id (`null` | `"izprati"` | …) after `{oauth_domain}` / API-host hints; receives `( $detected, $hints )`.
 
 ## Tenant branding / translations

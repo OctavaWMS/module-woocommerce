@@ -16,6 +16,8 @@ class BackendApiClient
 
     public const LABEL_PATH = '/apps/woocommerce/api/label';
 
+    public const PANEL_PROOF = 'octavawms_panel_proof';
+
     public const OAUTH_PATH = '/oauth';
 
     public function getBaseUrl(): string
@@ -89,6 +91,85 @@ class BackendApiClient
             'response_headers' => $flatHdr,
             'request' => $requestLog,
         ];
+    }
+
+    /**
+     * Only older installations or a backend missing this route may use the legacy login.
+     * Keep the proof, credentials and response out of the general HTTP logging path.
+     *
+     * @return array{launchUrl:?string, legacy:bool}
+     */
+    public function requestPanelLoginTicket(): array
+    {
+        $sourceId = Options::getSourceId();
+        $unavailable = ['launchUrl' => null, 'legacy' => false];
+        $legacy = ['launchUrl' => null, 'legacy' => true];
+        if ($sourceId === 0) {
+            return $legacy;
+        }
+        $base = rtrim($this->getBaseUrl(), '/');
+        if ($sourceId < 1 || ! str_starts_with($base, 'https://')) {
+            return $unavailable;
+        }
+
+        // Never bootstrap a new installation from a panel request.
+        if (Options::getApiKey() === '' && ! $this->exchangeRefreshTokenForAccess()) {
+            return $unavailable;
+        }
+        for ($attempt = 0; $attempt < 2; ++$attempt) {
+            $bearer = Options::getApiKey();
+            if ($bearer === '' || $sourceId !== Options::getSourceId()) {
+                return $unavailable;
+            }
+
+            // Refreshing credentials may take longer than the proof's lifetime.
+            $proof = bin2hex(random_bytes(32));
+            $digest = hash('sha256', $proof);
+            if (! set_transient(self::PANEL_PROOF, $digest, 45)) {
+                return $unavailable;
+            }
+            try {
+                $response = wp_remote_request($base . '/apps/woocommerce/panel-login-ticket', [
+                    'method' => 'POST',
+                    'timeout' => 15,
+                    'redirection' => 0,
+                    'headers' => [
+                        'Authorization' => 'Bearer ' . $bearer,
+                        'Accept' => 'application/json',
+                        'Content-Type' => 'application/json',
+                    ],
+                    'body' => wp_json_encode(['sourceId' => $sourceId, 'proof' => $proof]),
+                ]);
+            } finally {
+                if (get_transient(self::PANEL_PROOF) === $digest) {
+                    delete_transient(self::PANEL_PROOF);
+                }
+            }
+
+            if ($response instanceof WP_Error) {
+                return $unavailable;
+            }
+            $status = (int) wp_remote_retrieve_response_code($response);
+            if ($status === 401 && $attempt === 0 && $this->exchangeRefreshTokenForAccess()) {
+                continue;
+            }
+            if ($attempt === 0 && in_array($status, [404, 405], true)) {
+                return $legacy;
+            }
+            if ($status !== 200) {
+                return $unavailable;
+            }
+            $data = json_decode((string) wp_remote_retrieve_body($response), true);
+            $url = $data['launchUrl'] ?? null;
+            if (($data['expiresIn'] ?? null) !== 60 || ! is_string($url)
+                || ! preg_match('~\Ahttps://app\.izprati\.bg/\?sso_ticket=[A-Za-z0-9_-]{43}\z~', $url)) {
+                return $unavailable;
+            }
+
+            return ['launchUrl' => $url, 'legacy' => false];
+        }
+
+        return $unavailable;
     }
 
     /**
