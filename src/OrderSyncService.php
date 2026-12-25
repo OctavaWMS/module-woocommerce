@@ -178,29 +178,32 @@ final class OrderSyncService
         }
         $this->importedThisRequest[$orderId] = $revision;
         $seconds = max(0, (int) apply_filters('octavawms_order_import_throttle_seconds', 30));
+        $throttleKey = self::IMPORT_THROTTLE_TRANSIENT_PREFIX . $orderId;
+        $previousRevision = $seconds > 0 ? get_transient($throttleKey) : false;
         if ($seconds > 0) {
-            $throttleKey = self::IMPORT_THROTTLE_TRANSIENT_PREFIX . $orderId;
-            if (get_transient($throttleKey) === $revision) {
+            if ($previousRevision === $revision) {
                 return;
             }
             set_transient($throttleKey, $revision, $seconds);
         }
 
-        if (Options::isImportAsyncEnabled() && $this->enqueueImport($orderId)) {
+        $scheduleFollowUpIfRunning = $revision !== '1'
+            || (is_string($previousRevision) && $previousRevision !== '' && $previousRevision !== '1');
+        if (Options::isImportAsyncEnabled() && $this->enqueueImport($orderId, $scheduleFollowUpIfRunning)) {
             return;
         }
 
         $this->doImport($orderId);
     }
 
-    private function enqueueImport(int $orderId): bool
+    private function enqueueImport(int $orderId, bool $scheduleFollowUpIfRunning = false): bool
     {
         $args = [$orderId];
 
         if (function_exists('as_enqueue_async_action')) {
             if ($this->hasRunningActionSchedulerImport($args)) {
                 // A running import may have already fetched the previous revision.
-                if ($this->importedThisRequest[$orderId] !== '1') {
+                if ($scheduleFollowUpIfRunning) {
                     $this->scheduleCodFollowUp($orderId);
                 }
                 return true;

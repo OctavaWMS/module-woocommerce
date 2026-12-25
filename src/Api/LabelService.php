@@ -78,7 +78,11 @@ class LabelService
             if (!$order instanceof \WC_Order) {
                 return ['status' => 'error', 'message' => __('Order not found.', 'izprati-bulgaria-shipping')];
             }
-            if ($order->get_payment_method() === 'cod' || isset($shipment['codOverrideAmount']) || isset($shipment['cod_override_amount'])) {
+            if ($order->get_payment_method() === 'cod'
+                || isset($shipment['codOverrideAmount'])
+                || isset($shipment['cod_override_amount'])
+                || ($shipment['paymentState'] ?? $shipment['payment_state'] ?? null) === 'payment_waiting'
+            ) {
                 // Re-read the selected shipment. The list or embedded snapshot may predate an edit.
                 $detail = $this->apiClient->getShipmentById($deliveryRequestId);
                 if ($detail === null || (int) ($detail['id'] ?? 0) !== $deliveryRequestId
