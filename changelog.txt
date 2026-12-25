@@ -1,5 +1,10 @@
 *** Изпрати.БГ Shipping for WooCommerce Changelog ***
 
+2026-12-25 - version 1.7.5
+
+* Fixed - Block label generation when a non-COD order (for example paid with "Other") still has cash on delivery waiting in Изпрати.БГ, and keep the follow-up sync when an order is switched away from cash on delivery while an import is running.
+* Improved - Open the Изпрати.БГ panel with single-use login tickets from the admin buttons.
+
 2026-12-23 - version 1.7.4
 
 * Fixed - Send the connection notice as Connect finishes, even when WordPress cron is inactive. Store manager visits also retry pending connection notices when due.
