@@ -4,7 +4,7 @@ Tags: shipping, fulfillment, labels, pickup points, couriers
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.7.4
+Stable tag: 1.7.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -85,6 +85,10 @@ Yes. The extension supports both classic checkout and WooCommerce Cart and Check
 Use the support channel where you obtained the plugin: its WordPress.org support forum or the WooCommerce Marketplace support channel. General Изпрати.БГ documentation is available at https://izprati.bg/docs/.
 
 == Changelog ==
+
+= 1.7.5 - 2026-12-25 =
+* Block label generation when a non-COD order (for example paid with "Other") still has cash on delivery waiting in Изпрати.БГ, and keep the follow-up sync when an order is switched away from cash on delivery while an import is running.
+* Open the Изпрати.БГ panel with single-use login tickets from the admin buttons.
 
 = 1.7.4 - 2026-12-23 =
 * Send the connection notice as Connect finishes, even when WordPress cron is inactive. Store manager visits also retry pending connection notices when due.
