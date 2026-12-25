@@ -17,15 +17,21 @@ final class CodCheck
     public static function inspect(WC_Order $order, array $shipments): array
     {
         $shipment = $shipments[0] ?? null;
+        if ($shipment === null) {
+            return ['available' => false];
+        }
+
         $cod = $order->get_payment_method() === 'cod';
         $override = $shipment['codOverrideAmount'] ?? $shipment['cod_override_amount'] ?? null;
-        if ($shipment === null || (!$cod && $override === null)) {
+        $calculated = self::calculatedAmount($shipment);
+        $paymentState = $shipment['paymentState'] ?? $shipment['payment_state'] ?? null;
+        $backendWaitingCod = !$cod && $paymentState === 'payment_waiting' && $calculated !== null && self::money($calculated) !== '0.00';
+        if (!$cod && $override === null && !$backendWaitingCod) {
             return ['available' => false];
         }
 
         $expected = $cod ? $order->get_total() : '0';
         $currency = $order->get_currency();
-        $calculated = self::calculatedAmount($shipment);
         $amount = $override ?? $calculated;
         $check = ['available' => false];
         if (self::validAmount($expected) && self::validAmount($amount)) {
@@ -44,7 +50,6 @@ final class CodCheck
             $check['calculated_amount'] = self::money($calculated);
         }
         $state = (string) ($shipment['state'] ?? '');
-        $paymentState = $shipment['paymentState'] ?? $shipment['payment_state'] ?? null;
         $shipmentCurrency = $shipment['currencyCode'] ?? $shipment['currency'] ?? null;
         if (is_array($shipmentCurrency)) {
             $shipmentCurrency = $shipmentCurrency['code'] ?? null;
@@ -66,7 +71,7 @@ final class CodCheck
                 $check['expected_amount'] . ' ' . $currency,
                 $check['backend_amount'] . ' ' . $currency
             );
-        } elseif ($cod && self::money($calculated) !== $check['expected_amount']) {
+        } elseif (($cod || $backendWaitingCod) && self::money($calculated) !== $check['expected_amount']) {
             $reason = sprintf(
                 /* translators: 1: calculated amount, 2: overridden amount. */
                 __('The carrier may collect %1$s instead of the override %2$s. Verify the shipment before creating a label.', 'izprati-bulgaria-shipping'),
